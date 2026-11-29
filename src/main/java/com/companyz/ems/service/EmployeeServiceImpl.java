@@ -120,19 +120,57 @@ public class EmployeeServiceImpl implements EmployeeService {
         throw todo("Member 5");
     }
 
-    /** TODO Member 6 (PT-10). */
+       /** Previews employees eligible for a salary increase. */
     @Override
     public List<Employee> previewRaise(Session session, SalaryRaise raise) {
-        throw todo("Member 6");
+        requireRole(session, Role.HR_ADMIN);
+        Objects.requireNonNull(raise, "raise");
+
+        return employeeDao.findAffectedBy(raise);
     }
 
-    /** TODO Member 6 (PT-6). */
+    /** Applies salary increases and records each change in the audit log. */
     @Override
     public int applyRaise(Session session, SalaryRaise raise) {
-        throw todo("Member 6");
-    }
+        requireRole(session, Role.HR_ADMIN);
+        Objects.requireNonNull(raise, "raise");
 
+        return transactions.inTransaction(() -> {
+            List<Employee> affected = employeeDao.findAffectedBy(raise);
+
+            if (affected.isEmpty()) {
+                return 0;
+            }
+
+            for (Employee employee : affected) {
+                String oldValue = "Salary: "
+                        + employee.getSalary().toPlainString();
+
+                String newValue = "Salary: "
+                        + raise.newSalary(employee.getSalary()).toPlainString();
+
+                auditDao.record(
+                        session.userId(),
+                        AuditDao.Action.UPDATE,
+                        "employees",
+                        String.valueOf(employee.getEmpId()),
+                        oldValue,
+                        newValue
+                );
+            }
+
+            int updated = employeeDao.applyRaise(raise);
+
+            if (updated != affected.size()) {
+                throw new IllegalStateException(
+                        "Number of updated employees does not match the affected employees");
+            }
+
+            return updated;
+        });
+    }
     private static UnsupportedOperationException todo(String owner) {
-        return new UnsupportedOperationException("TODO: not written yet (" + owner + ")");
+        return new UnsupportedOperationException(
+                "TODO: not written yet (" + owner + ")");
     }
 }

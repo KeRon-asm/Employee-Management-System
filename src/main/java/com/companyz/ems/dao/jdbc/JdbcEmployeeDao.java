@@ -216,19 +216,65 @@ public class JdbcEmployeeDao implements EmployeeDao {
         throw todo("Member 5");
     }
 
-    /** TODO Member 6 (PT-10). */
+    /** Finds employees eligible for a salary increase. */
     @Override
     public List<Employee> findAffectedBy(SalaryRaise raise) {
-        throw todo("Member 6");
+        String operator = raise.upperBound() == SalaryRaise.UpperBound.INCLUSIVE
+                ? "<=" : "<";
+
+        String sql = SELECT_EMPLOYEES
+                + "WHERE e.Salary >= ? AND e.Salary " + operator + " ?"
+                + "\nORDER BY e.empID";
+
+        try (Connection conn = connections.open(account);
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+
+            stmt.setBigDecimal(1, raise.minSalary());
+            stmt.setBigDecimal(2, raise.maxSalary());
+
+            try (ResultSet rs = stmt.executeQuery()) {
+                List<Employee> found = new ArrayList<>();
+
+                while (rs.next()) {
+                    found.add(mapEmployee(rs));
+                }
+
+                return found;
+            }
+
+        } catch (SQLException e) {
+            throw new DataAccessException(
+                    "Could not find employees eligible for salary raise", e);
+        }
     }
 
-    /** TODO Member 6 (PT-6). */
+    /** Applies a percentage raise to all eligible employees. */
     @Override
     public int applyRaise(SalaryRaise raise) {
-        throw todo("Member 6");
+        String operator = raise.upperBound() == SalaryRaise.UpperBound.INCLUSIVE
+                ? "<=" : "<";
+
+        String sql = "UPDATE employees "
+                + "SET Salary = ROUND(Salary * (1 + ? / 100), 2) "
+                + "WHERE Salary >= ? AND Salary " + operator + " ?";
+
+        try (Connection conn = connections.open(account);
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+
+            stmt.setBigDecimal(1, raise.percent());
+            stmt.setBigDecimal(2, raise.minSalary());
+            stmt.setBigDecimal(3, raise.maxSalary());
+
+            return stmt.executeUpdate();
+
+        } catch (SQLException e) {
+            throw new DataAccessException(
+                    "Could not apply salary raise", e);
+        }
     }
 
     private static UnsupportedOperationException todo(String owner) {
-        return new UnsupportedOperationException("TODO: not written yet (" + owner + ")");
+        return new UnsupportedOperationException(
+                "TODO: not written yet (" + owner + ")");
     }
 }
