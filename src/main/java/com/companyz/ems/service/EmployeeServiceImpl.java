@@ -3,6 +3,7 @@ package com.companyz.ems.service;
 import com.companyz.ems.dao.AuditDao;
 import com.companyz.ems.dao.EmployeeDao;
 import com.companyz.ems.dao.TransactionManager;
+import com.companyz.ems.model.AuditSnapshot;
 import com.companyz.ems.model.Employee;
 import com.companyz.ems.model.Role;
 import com.companyz.ems.model.SalaryRaise;
@@ -129,6 +130,7 @@ public class EmployeeServiceImpl implements EmployeeService {
         return employeeDao.findAffectedBy(raise);
     }
 
+
     /** Applies salary increases and records each change in the audit log. */
     @Override
     public int applyRaise(Session session, SalaryRaise raise) {
@@ -143,11 +145,24 @@ public class EmployeeServiceImpl implements EmployeeService {
             }
 
             for (Employee employee : affected) {
-                String oldValue = "Salary: "
-                        + employee.getSalary().toPlainString();
+                String oldValue = AuditSnapshot.of(employee);
 
-                String newValue = "Salary: "
-                        + raise.newSalary(employee.getSalary()).toPlainString();
+                Employee updatedEmployee = new Employee();
+                updatedEmployee.setEmpId(employee.getEmpId());
+                updatedEmployee.setFirstName(employee.getFirstName());
+                updatedEmployee.setLastName(employee.getLastName());
+                updatedEmployee.setEmail(employee.getEmail());
+                updatedEmployee.setHireDate(employee.getHireDate());
+                updatedEmployee.setJobTitle(employee.getJobTitle());
+                updatedEmployee.setDivision(employee.getDivision());
+                updatedEmployee.setSsn(employee.getSsn());
+                updatedEmployee.setAddress(employee.getAddress());
+                updatedEmployee.setDemographics(employee.getDemographics());
+
+                updatedEmployee.setSalary(
+                        raise.newSalary(employee.getSalary()));
+
+                String newValue = AuditSnapshot.of(updatedEmployee);
 
                 auditDao.record(
                         session.userId(),

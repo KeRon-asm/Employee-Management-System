@@ -181,8 +181,21 @@ class EmployeeServiceImplTest {
 
         assertEquals(1, auditEntries.size());
 
-        assertTrue(auditEntries.get(0).contains("45000.00"));
-        assertTrue(auditEntries.get(0).contains("46350.00"));
+        String audit = auditEntries.get(0);
+        String[] snapshots = audit.split(" -> ", 2);
+
+        assertEquals(2, snapshots.length);
+
+        assertTrue(snapshots[0].contains("empID=1;"));
+        assertTrue(snapshots[0].contains("salary=45000.00;"));
+
+        assertTrue(snapshots[1].contains("empID=1;"));
+        assertTrue(snapshots[1].contains("salary=46350.00;"));
+
+        assertTrue(snapshots[0].matches(
+                ".*; ssn=\\*\\*\\*-\\*\\*-\\d{4}"));
+        assertTrue(snapshots[1].matches(
+                ".*; ssn=\\*\\*\\*-\\*\\*-\\d{4}"));
     }
 
     @Test
