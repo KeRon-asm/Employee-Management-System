@@ -33,12 +33,17 @@ class EmployeeServiceImplTest {
     private static final Session SBEAGLE = new Session(2, "sbeagle", Role.EMPLOYEE, 1);
 
     private final FakeEmployeeDao dao = new FakeEmployeeDao();
+    private final List<String> auditEntries = new ArrayList<>();
+
     private final EmployeeServiceImpl service =
-            new EmployeeServiceImpl(dao, (userId, action, table, recordId, oldValue, newValue) -> { },
+            new EmployeeServiceImpl(dao,
+                    (userId, action, table, recordId, oldValue, newValue) -> {
+                        auditEntries.add(recordId + ": " + oldValue + " -> " + newValue);
+                    },
                     new TransactionManager() {
                         @Override
                         public <T> T inTransaction(Supplier<T> work) {
-                            return work.get(); // the fake DAO has no database, so just run the work
+                            return work.get();
                         }
                     });
 
@@ -140,14 +145,146 @@ class EmployeeServiceImplTest {
         Session orphan = new Session(3, "orphan", Role.EMPLOYEE, null);
         assertThrows(IllegalStateException.class, () -> service.searchForViewing(orphan, SearchCriteria.byEmpId(1)));
     }
+    // ---- Member 6: Salary increases (PT-6 and PT-10) ----
 
+    @Test
+    void hrCanPreviewSalaryRaiseBelowThreshold() {
+        SalaryRaise raise = SalaryRaise.below(
+                new BigDecimal("3"),
+                new BigDecimal("48000"));
+
+        List<Employee> affected = service.previewRaise(HR, raise);
+
+        assertEquals(1, affected.size());
+        assertEquals(1, affected.get(0).getEmpId());
+        assertEquals(new BigDecimal("45000.00"),
+                affected.get(0).getSalary());
+        assertTrue(auditEntries.isEmpty());
+    }
+
+    @Test
+    void hrCanApplySalaryRaiseBelowThreshold() {
+        SalaryRaise raise = SalaryRaise.below(
+                new BigDecimal("3"),
+                new BigDecimal("48000"));
+
+        assertEquals(1, service.applyRaise(HR, raise));
+
+        assertEquals(new BigDecimal("46350.00"),
+                dao.findById(1).orElseThrow().getSalary());
+
+        assertEquals(new BigDecimal("48000.00"),
+                dao.findById(2).orElseThrow().getSalary());
+
+        assertEquals(new BigDecimal("55000.00"),
+                dao.findById(3).orElseThrow().getSalary());
+
+        assertEquals(1, auditEntries.size());
+
+        String audit = auditEntries.get(0);
+        String[] snapshots = audit.split(" -> ", 2);
+
+        assertEquals(2, snapshots.length);
+
+        assertTrue(snapshots[0].contains("empID=1;"));
+        assertTrue(snapshots[0].contains("salary=45000.00;"));
+
+        assertTrue(snapshots[1].contains("empID=1;"));
+        assertTrue(snapshots[1].contains("salary=46350.00;"));
+
+        assertTrue(snapshots[0].matches(
+                ".*; ssn=\\*\\*\\*-\\*\\*-\\d{4}"));
+        assertTrue(snapshots[1].matches(
+                ".*; ssn=\\*\\*\\*-\\*\\*-\\d{4}"));
+    }
+
+    @Test
+    void salaryRangeIncludesBothBoundaries() {
+        SalaryRaise raise = SalaryRaise.inRange(
+                new BigDecimal("3"),
+                new BigDecimal("45000"),
+                new BigDecimal("55000"));
+
+        assertEquals(3, service.previewRaise(HR, raise).size());
+        assertEquals(3, service.applyRaise(HR, raise));
+
+        assertEquals(new BigDecimal("46350.00"),
+                dao.findById(1).orElseThrow().getSalary());
+
+        assertEquals(new BigDecimal("49440.00"),
+                dao.findById(2).orElseThrow().getSalary());
+
+        assertEquals(new BigDecimal("56650.00"),
+                dao.findById(3).orElseThrow().getSalary());
+
+        assertEquals(3, auditEntries.size());
+    }
+
+    @Test
+    void employeeCannotPreviewSalaryRaise() {
+        SalaryRaise raise = SalaryRaise.below(
+                new BigDecimal("3"),
+                new BigDecimal("48000"));
+
+        assertThrows(SecurityException.class,
+                () -> service.previewRaise(SBEAGLE, raise));
+
+        assertTrue(auditEntries.isEmpty());
+    }
+
+    @Test
+    void employeeCannotApplySalaryRaise() {
+        SalaryRaise raise = SalaryRaise.below(
+                new BigDecimal("3"),
+                new BigDecimal("48000"));
+
+        assertThrows(SecurityException.class,
+                () -> service.applyRaise(SBEAGLE, raise));
+
+        assertEquals(new BigDecimal("45000.00"),
+                dao.findById(1).orElseThrow().getSalary());
+
+        assertTrue(auditEntries.isEmpty());
+    }
+
+    @Test
+    void noMatchingEmployeesResultsInZeroUpdates() {
+        SalaryRaise raise = SalaryRaise.below(
+                new BigDecimal("3"),
+                new BigDecimal("10000"));
+
+        assertTrue(service.previewRaise(HR, raise).isEmpty());
+        assertEquals(0, service.applyRaise(HR, raise));
+        assertTrue(auditEntries.isEmpty());
+    }
+
+    @Test
+    void negativeRaisePercentageIsRejected() {
+        assertThrows(IllegalArgumentException.class,
+                () -> SalaryRaise.below(
+                        new BigDecimal("-5"),
+                        new BigDecimal("48000")));
+
+        assertTrue(auditEntries.isEmpty());
+    }
+
+    @Test
+    void invalidSalaryRangeIsRejected() {
+        assertThrows(IllegalArgumentException.class,
+                () -> SalaryRaise.inRange(
+                        new BigDecimal("3"),
+                        new BigDecimal("55000"),
+                        new BigDecimal("45000")));
+
+        assertTrue(auditEntries.isEmpty());
+    }
     // ---- Other members' methods are clearly marked as not written ----
 
     @Test
     void unwrittenMethodsSayWhoOwnsThem() {
         UnsupportedOperationException e = assertThrows(UnsupportedOperationException.class,
-                () -> service.applyRaise(HR, null));
-        assertTrue(e.getMessage().contains("Member 6"));
+                () -> service.addEmployee(HR, null));
+        assertTrue(e.getMessage().contains("Member 4"));
     }
 
     // ---- Stand-in DAO with three of the seed employees ----
@@ -191,18 +328,35 @@ class EmployeeServiceImplTest {
         @Override public int insert(Employee employee) { throw new UnsupportedOperationException(); }
         @Override public void update(Employee employee) { throw new UnsupportedOperationException(); }
         @Override public boolean delete(int empId) { throw new UnsupportedOperationException(); }
-        @Override public List<Employee> findAffectedBy(SalaryRaise raise) { throw new UnsupportedOperationException(); }
-        @Override public int applyRaise(SalaryRaise raise) { throw new UnsupportedOperationException(); }
+        @Override
+        public List<Employee> findAffectedBy(SalaryRaise raise) {
+            return all.stream()
+                    .filter(e -> raise.appliesTo(e.getSalary()))
+                    .toList();
+        }
+
+        @Override
+        public int applyRaise(SalaryRaise raise) {
+            List<Employee> affected = findAffectedBy(raise);
+
+            for (Employee e : affected) {
+                e.setSalary(raise.newSalary(e.getSalary()));
+            }
+
+            return affected.size();
+        }
     }
 
-    private static Employee employee(int id, String first, String last, String salary, String ssn, LocalDate dob) {
+    private static Employee employee(int id, String first, String last,
+            String salary, String ssn, LocalDate dob) {
         Employee e = new Employee();
         e.setEmpId(id);
         e.setFirstName(first);
         e.setLastName(last);
         e.setSalary(new BigDecimal(salary));
         e.setSsn(ssn);
-        e.setDemographics(new Demographics(dob, "404-555-0100", "Contact", "404-555-0200"));
+        e.setDemographics(new Demographics(
+                dob, "404-555-0100", "Contact", "404-555-0200"));
         return e;
     }
 }

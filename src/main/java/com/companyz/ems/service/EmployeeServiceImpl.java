@@ -142,19 +142,71 @@ public class EmployeeServiceImpl implements EmployeeService {
         throw todo("Member 4");
     }
 
-    /** TODO Member 6 (PT-10). */
+    /** Previews employees eligible for a salary increase. */
     @Override
     public List<Employee> previewRaise(Session session, SalaryRaise raise) {
-        throw todo("Member 6");
+        requireRole(session, Role.HR_ADMIN);
+        Objects.requireNonNull(raise, "raise");
+
+        return employeeDao.findAffectedBy(raise);
     }
 
-    /** TODO Member 6 (PT-6). */
+
+    /** Applies salary increases and records each change in the audit log. */
     @Override
     public int applyRaise(Session session, SalaryRaise raise) {
-        throw todo("Member 6");
-    }
+        requireRole(session, Role.HR_ADMIN);
+        Objects.requireNonNull(raise, "raise");
 
+        return transactions.inTransaction(() -> {
+            List<Employee> affected = employeeDao.findAffectedBy(raise);
+
+            if (affected.isEmpty()) {
+                return 0;
+            }
+
+            for (Employee employee : affected) {
+                String oldValue = AuditSnapshot.of(employee);
+
+                Employee updatedEmployee = new Employee();
+                updatedEmployee.setEmpId(employee.getEmpId());
+                updatedEmployee.setFirstName(employee.getFirstName());
+                updatedEmployee.setLastName(employee.getLastName());
+                updatedEmployee.setEmail(employee.getEmail());
+                updatedEmployee.setHireDate(employee.getHireDate());
+                updatedEmployee.setJobTitle(employee.getJobTitle());
+                updatedEmployee.setDivision(employee.getDivision());
+                updatedEmployee.setSsn(employee.getSsn());
+                updatedEmployee.setAddress(employee.getAddress());
+                updatedEmployee.setDemographics(employee.getDemographics());
+
+                updatedEmployee.setSalary(
+                        raise.newSalary(employee.getSalary()));
+
+                String newValue = AuditSnapshot.of(updatedEmployee);
+
+                auditDao.record(
+                        session.userId(),
+                        AuditDao.Action.UPDATE,
+                        "employees",
+                        String.valueOf(employee.getEmpId()),
+                        oldValue,
+                        newValue
+                );
+            }
+
+            int updated = employeeDao.applyRaise(raise);
+
+            if (updated != affected.size()) {
+                throw new IllegalStateException(
+                        "Number of updated employees does not match the affected employees");
+            }
+
+            return updated;
+        });
+    }
     private static UnsupportedOperationException todo(String owner) {
-        return new UnsupportedOperationException("TODO: not written yet (" + owner + ")");
+        return new UnsupportedOperationException(
+                "TODO: not written yet (" + owner + ")");
     }
 }
