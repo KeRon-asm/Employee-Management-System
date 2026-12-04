@@ -1,7 +1,6 @@
 package com.companyz.ems.dao.jdbc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -38,48 +37,6 @@ class JdbcLookupDaoTest {
     @Test
     void aDropdownShowsTheName() {
         assertEquals("Systems", new LookupItem(1, "Systems").toString());
-    }
-
-    @Test
-    void anExistingCityIsFoundIgnoringCaseAndSpaces() {
-        db.answer(JdbcLookupDao.FIND_CITY_SQL, new Object[] {1});
-
-        assertEquals(1, lookups.findOrAddCity("  ATLANTA "));
-        assertTrue(db.calls.contains("setString(1, atlanta)"));
-        assertFalse(db.sql.contains(JdbcLookupDao.ADD_CITY_SQL));
-    }
-
-    @Test
-    void aNewCityIsAddedAndItsNewIdReturned() {
-        db.nextKey = 6;
-
-        assertEquals(6, lookups.findOrAddCity("Savannah"));
-        assertEquals(List.of(JdbcLookupDao.FIND_CITY_SQL, JdbcLookupDao.ADD_CITY_SQL), db.sql);
-        assertTrue(db.calls.contains("setString(1, Savannah)"));
-        assertEquals(1, db.opened.size()); // find and add share one connection and one transaction
-        assertTrue(db.calls.contains("c1.commit"));
-    }
-
-    @Test
-    void aBlankOrTooLongCityIsRefusedBeforeTheDatabase() {
-        assertThrows(IllegalArgumentException.class, () -> lookups.findOrAddCity("   "));
-        assertThrows(IllegalArgumentException.class, () -> lookups.findOrAddCity(null));
-        assertThrows(IllegalArgumentException.class, () -> lookups.findOrAddCity("x".repeat(81)));
-        assertTrue(db.opened.isEmpty());
-    }
-
-    @Test
-    void stateIdLooksUpTheAbbreviationInCapitals() {
-        db.answer(JdbcLookupDao.FIND_STATE_SQL, new Object[] {1});
-
-        assertEquals(1, lookups.stateId("ga"));
-        assertTrue(db.calls.contains("setString(1, GA)"));
-    }
-
-    @Test
-    void anUnknownStateIsAClearError() {
-        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> lookups.stateId("ZZ"));
-        assertEquals("Unknown state: ZZ", e.getMessage());
     }
 
     @Test

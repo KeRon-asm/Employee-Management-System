@@ -20,20 +20,4 @@ public interface LookupDao {
 
     /** Every row of {@code cities}, as cityID and city_name. */
     List<LookupItem> cities();
-
-    /**
-     * The cityID for a typed city name, adding the city if it is new, so typing a city on the
-     * form never fails the save. Matching ignores letter case and surrounding spaces.
-     * Adding a city needs the {@code ems_hr} account.
-     *
-     * @throws IllegalArgumentException if the name is blank or longer than 80 characters
-     */
-    int findOrAddCity(String cityName);
-
-    /**
-     * The stateID for a two-letter abbreviation such as "GA" (any letter case).
-     *
-     * @throws IllegalArgumentException if no state has that abbreviation
-     */
-    int stateId(String abbreviation);
 }

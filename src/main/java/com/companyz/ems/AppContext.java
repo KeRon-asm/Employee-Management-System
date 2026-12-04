@@ -57,7 +57,7 @@ public final class AppContext {
 
     /**
      * Lookup lists (job titles, divisions, states, cities) for the add and edit forms, read with
-     * the signed-in user's database account. Adding a new city needs an HR session.
+     * the signed-in user's database account.
      */
     public LookupDao lookupDaoFor(Session session) {
         Objects.requireNonNull(session, "session");
