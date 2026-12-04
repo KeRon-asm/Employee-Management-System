@@ -1,0 +1,137 @@
+package com.companyz.ems.ui;
+
+import com.companyz.ems.AppContext;
+import com.companyz.ems.model.Session;
+import java.awt.BorderLayout;
+import java.awt.CardLayout;
+import java.awt.Font;
+import java.util.Objects;
+import javax.swing.BorderFactory;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JMenu;
+import javax.swing.JMenuBar;
+import javax.swing.JMenuItem;
+import javax.swing.JPanel;
+import javax.swing.SwingConstants;
+
+/** Main application shell displaying role-authorized menu items for each system feature. */
+public final class MainFrame extends JFrame {
+
+    private static final String CARD_HOME = "HOME";
+
+    private final AppContext context;
+    private final Session session;
+    private final CardLayout cardLayout = new CardLayout();
+    private final JPanel contentPanel = new JPanel(cardLayout);
+
+    public MainFrame(AppContext context, Session session) {
+        super("Company Z EMS — " + session.username() + " (" + session.role() + ")");
+        this.context = Objects.requireNonNull(context, "context");
+        this.session = Objects.requireNonNull(session, "session");
+        initComponents();
+    }
+
+    private void initComponents() {
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setSize(920, 620);
+        setLocationRelativeTo(null);
+
+        setJMenuBar(buildMenuBar());
+
+        JPanel homePanel = new JPanel(new BorderLayout());
+        homePanel.setBorder(BorderFactory.createEmptyBorder(30, 30, 30, 30));
+        JLabel welcome = new JLabel(
+                "Welcome, " + session.username() + " — Role: " + session.role(),
+                SwingConstants.CENTER);
+        welcome.setFont(welcome.getFont().deriveFont(Font.BOLD, 16f));
+        homePanel.add(welcome, BorderLayout.CENTER);
+
+        contentPanel.add(homePanel, CARD_HOME);
+        setContentPane(contentPanel);
+        cardLayout.show(contentPanel, CARD_HOME);
+    }
+
+    private JMenuBar buildMenuBar() {
+        JMenuBar menuBar = new JMenuBar();
+
+        JMenu sessionMenu = new JMenu("Session");
+        JMenuItem homeItem = new JMenuItem("Home");
+        homeItem.addActionListener(e -> cardLayout.show(contentPanel, CARD_HOME));
+        JMenuItem logoutItem = new JMenuItem("Sign Out");
+        logoutItem.addActionListener(e -> {
+            new LoginFrame(context).setVisible(true);
+            dispose();
+        });
+        sessionMenu.add(homeItem);
+        sessionMenu.addSeparator();
+        sessionMenu.add(logoutItem);
+        menuBar.add(sessionMenu);
+
+        JMenu employeeMenu = new JMenu("Employees");
+        if (session.isHrAdmin()) {
+            JMenuItem searchEditItem = new JMenuItem("Search / Edit Employee");
+            searchEditItem.addActionListener(e -> showPlaceholder("Search / Edit Employee (PT-2 & PT-4)"));
+            employeeMenu.add(searchEditItem);
+
+            JMenuItem addEmployeeItem = new JMenuItem("Add New Employee");
+            addEmployeeItem.addActionListener(e -> showPlaceholder("Add New Employee (PT-9)"));
+            employeeMenu.add(addEmployeeItem);
+
+            JMenuItem deleteEmployeeItem = new JMenuItem("Delete Employee");
+            deleteEmployeeItem.addActionListener(e -> showPlaceholder("Delete Employee (PT-5)"));
+            employeeMenu.add(deleteEmployeeItem);
+
+            JMenuItem raiseSalaryItem = new JMenuItem("Salary Raises");
+            raiseSalaryItem.addActionListener(e -> showPlaceholder("Salary Raises (PT-6 & PT-10)"));
+            employeeMenu.add(raiseSalaryItem);
+        } else {
+            JMenuItem viewOwnItem = new JMenuItem("View My Record");
+            viewOwnItem.addActionListener(e -> showPlaceholder("View Own Employee Record (PT-8)"));
+            employeeMenu.add(viewOwnItem);
+        }
+        menuBar.add(employeeMenu);
+
+        JMenu reportsMenu = new JMenu("Reports");
+        if (session.isHrAdmin()) {
+            JMenuItem payByTitleItem = new JMenuItem("Monthly Pay by Job Title");
+            payByTitleItem.addActionListener(e -> showPlaceholder("Monthly Pay by Job Title Report (6b)"));
+            reportsMenu.add(payByTitleItem);
+
+            JMenuItem payByDivItem = new JMenuItem("Monthly Pay by Division");
+            payByDivItem.addActionListener(e -> showPlaceholder("Monthly Pay by Division Report (6c)"));
+            reportsMenu.add(payByDivItem);
+
+            JMenuItem empByTitleItem = new JMenuItem("Employees by Job Title");
+            empByTitleItem.addActionListener(e -> showPlaceholder("Employees by Job Title Report (6e)"));
+            reportsMenu.add(empByTitleItem);
+        } else {
+            JMenuItem payHistoryItem = new JMenuItem("My Pay Statement History");
+            payHistoryItem.addActionListener(e -> showPlaceholder("Pay Statement History Report (6a)"));
+            reportsMenu.add(payHistoryItem);
+        }
+        JMenuItem newHiresItem = new JMenuItem("New Employee Hires");
+        newHiresItem.addActionListener(e -> showPlaceholder("New Employee Hires Report (6d)"));
+        reportsMenu.add(newHiresItem);
+        menuBar.add(reportsMenu);
+
+        return menuBar;
+    }
+
+    /** Registers a teammate's Swing panel on a named card so menu items can switch to it. */
+    public void registerView(String name, JPanel panel) {
+        contentPanel.add(panel, name);
+    }
+
+    public void showView(String name) {
+        cardLayout.show(contentPanel, name);
+    }
+
+    private void showPlaceholder(String label) {
+        String key = "PLACEHOLDER_" + label;
+        JPanel panel = new JPanel(new BorderLayout());
+        panel.add(new JLabel(label, SwingConstants.CENTER), BorderLayout.CENTER);
+        contentPanel.add(panel, key);
+        cardLayout.show(contentPanel, key);
+    }
+}
