@@ -94,6 +94,39 @@ public class EmployeeServiceImpl implements EmployeeService {
     }
 
     // ------------------------------------------------------------------
+    // Member 5: task (b) search for deletion, then delete (PT-5, PT-7)
+    // ------------------------------------------------------------------
+
+    /** Step 1 of task (b): HR admin looks up an empID before the screen asks "Delete this employee?". */
+    @Override
+    public Optional<Employee> findForDeletion(Session session, int empId) {
+        requireRole(session, Role.HR_ADMIN);
+        return employeeDao.findById(empId);
+    }
+
+    /**
+     * Step 2 of task (b): called only after the admin clicks Yes. The audit row is written FIRST,
+     * then the delete, in one transaction: a failed audit insert stops the delete, and a failed
+     * delete rolls the audit row back. (Audit first also matters because deleting an HR admin's
+     * own employee record cascades to their login; see docs/design/transactions.md.)
+     *
+     * @return false if the employee is already gone (nothing is written)
+     */
+    @Override
+    public boolean deleteEmployee(Session session, int empId) {
+        requireRole(session, Role.HR_ADMIN);
+        return transactions.inTransaction(() -> {
+            Optional<Employee> found = employeeDao.findById(empId);
+            if (found.isEmpty()) {
+                return false;
+            }
+            auditDao.record(session.userId(), AuditDao.Action.DELETE, "employees",
+                    String.valueOf(empId), AuditSnapshot.of(found.get()), null);
+            return employeeDao.delete(empId);
+        });
+    }
+
+    // ------------------------------------------------------------------
     // Not written yet. Each owner replaces their stub(s) below.
     // ------------------------------------------------------------------
 
@@ -109,19 +142,7 @@ public class EmployeeServiceImpl implements EmployeeService {
         throw todo("Member 4");
     }
 
-    /** TODO Member 5 (PT-5). */
-    @Override
-    public Optional<Employee> findForDeletion(Session session, int empId) {
-        throw todo("Member 5");
-    }
-
-    /** TODO Member 5 (PT-5). */
-    @Override
-    public boolean deleteEmployee(Session session, int empId) {
-        throw todo("Member 5");
-    }
-
-       /** Previews employees eligible for a salary increase. */
+    /** Previews employees eligible for a salary increase. */
     @Override
     public List<Employee> previewRaise(Session session, SalaryRaise raise) {
         requireRole(session, Role.HR_ADMIN);

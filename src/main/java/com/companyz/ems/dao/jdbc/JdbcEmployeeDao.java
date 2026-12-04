@@ -210,10 +210,27 @@ public class JdbcEmployeeDao implements EmployeeDao {
         throw todo("Member 4");
     }
 
-    /** TODO Member 5 (PT-5). */
+    // ------------------------------------------------------------------
+    // Member 5: task (b) delete
+    // ------------------------------------------------------------------
+
+    /**
+     * Deletes the employee. The foreign keys with ON DELETE CASCADE (sql/02, sql/03) remove the
+     * address, demographics, payroll, job title, division and login rows automatically.
+     * The service calls this inside a transaction, right after writing the audit row.
+     *
+     * @return true if a row was deleted, false if no employee has this empID
+     */
     @Override
     public boolean delete(int empId) {
-        throw todo("Member 5");
+        String sql = "DELETE FROM employees WHERE empID = ?";
+        try (Connection conn = connections.open(account);
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setInt(1, empId);
+            return stmt.executeUpdate() > 0;
+        } catch (SQLException e) {
+            throw new DataAccessException("Could not delete employee " + empId, e);
+        }
     }
 
     /** Finds employees eligible for a salary increase. */

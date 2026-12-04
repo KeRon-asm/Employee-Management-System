@@ -283,8 +283,8 @@ class EmployeeServiceImplTest {
     @Test
     void unwrittenMethodsSayWhoOwnsThem() {
         UnsupportedOperationException e = assertThrows(UnsupportedOperationException.class,
-                () -> service.deleteEmployee(HR, 6));
-        assertTrue(e.getMessage().contains("Member 5"));
+                () -> service.addEmployee(HR, null));
+        assertTrue(e.getMessage().contains("Member 4"));
     }
 
     // ---- Stand-in DAO with three of the seed employees ----
