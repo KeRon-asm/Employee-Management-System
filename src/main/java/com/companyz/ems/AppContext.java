@@ -6,12 +6,16 @@ import com.companyz.ems.config.DatabaseConfig.Account;
 import com.companyz.ems.dao.AuditDao;
 import com.companyz.ems.dao.EmployeeDao;
 import com.companyz.ems.dao.LookupDao;
+import com.companyz.ems.dao.PayrollDao;
+import com.companyz.ems.dao.ReportDao;
 import com.companyz.ems.dao.TransactionManager;
 import com.companyz.ems.dao.UserDao;
 import com.companyz.ems.dao.jdbc.ConnectionProvider;
 import com.companyz.ems.dao.jdbc.JdbcAuditDao;
 import com.companyz.ems.dao.jdbc.JdbcEmployeeDao;
 import com.companyz.ems.dao.jdbc.JdbcLookupDao;
+import com.companyz.ems.dao.jdbc.JdbcPayrollDao;
+import com.companyz.ems.dao.jdbc.JdbcReportDao;
 import com.companyz.ems.dao.jdbc.JdbcTransactionManager;
 import com.companyz.ems.dao.jdbc.JdbcUserDao;
 import com.companyz.ems.model.Session;
@@ -62,6 +66,18 @@ public final class AppContext {
     public LookupDao lookupDaoFor(Session session) {
         Objects.requireNonNull(session, "session");
         return new JdbcLookupDao(connections, DatabaseConfig.accountFor(session.role()));
+    }
+
+    /** Pay statements for report 6a, read with the signed-in user's database account. */
+    public PayrollDao payrollDaoFor(Session session) {
+        Objects.requireNonNull(session, "session");
+        return new JdbcPayrollDao(connections, DatabaseConfig.accountFor(session.role()));
+    }
+
+    /** Report queries for 6b to 6e, read with the signed-in user's database account. */
+    public ReportDao reportDaoFor(Session session) {
+        Objects.requireNonNull(session, "session");
+        return new JdbcReportDao(connections, DatabaseConfig.accountFor(session.role()));
     }
 
     /** Builds a role-scoped {@link EmployeeService} backed by the signed-in user's DB account. */
