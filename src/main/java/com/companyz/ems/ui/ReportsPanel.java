@@ -114,6 +114,30 @@ public class ReportsPanel extends JPanel {
         runButton.addActionListener(e -> runSelectedReport());
     }
 
+    /**
+     * Opens the screen on one report, for the menu items that name a report ("6a" to "6e").
+     * The previous results are cleared; the user still enters the month or dates and clicks Run.
+     *
+     * @throws IllegalArgumentException if no report has that id
+     */
+    public void showReport(String reportId) {
+        for (int i = 0; i < reportChoice.getItemCount(); i++) {
+            if (reportChoice.getItemAt(i).report().getId().equals(reportId)) {
+                reportChoice.setSelectedIndex(i);
+                tableModel.setRowCount(0);
+                tableModel.setColumnCount(0);
+                status.setText(" ");
+                return;
+            }
+        }
+        throw new IllegalArgumentException("No report " + reportId);
+    }
+
+    /** Test hook: the id of the report currently chosen. */
+    String selectedReportId() {
+        return ((Entry) reportChoice.getSelectedItem()).report().getId();
+    }
+
     /** Only the inputs the chosen report needs are enabled. */
     private void updateInputs() {
         Input input = ((Entry) reportChoice.getSelectedItem()).input();

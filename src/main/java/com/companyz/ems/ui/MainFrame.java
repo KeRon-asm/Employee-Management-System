@@ -22,6 +22,9 @@ public final class MainFrame extends JFrame {
     private static final String CARD_HOME = "HOME";
     private static final String CARD_SEARCH = "SEARCH";
     private static final String CARD_EMPLOYEE_FORM = "EMPLOYEE_FORM";
+    private static final String CARD_DELETE = "DELETE";
+    private static final String CARD_RAISE = "RAISE";
+    private static final String CARD_REPORTS = "REPORTS";
 
     private final AppContext context;
     private final Session session;
@@ -29,6 +32,9 @@ public final class MainFrame extends JFrame {
     private final JPanel contentPanel = new JPanel(cardLayout);
     private boolean searchRegistered;
     private EmployeeFormPanel employeeForm;   // created the first time an HR admin adds or edits
+    private boolean deleteRegistered;
+    private boolean raiseRegistered;
+    private ReportsPanel reportsPanel;        // one screen for every report, created on first use
 
     public MainFrame(AppContext context, Session session) {
         super("Company Z EMS — " + session.username() + " (" + session.role() + ")");
@@ -84,11 +90,11 @@ public final class MainFrame extends JFrame {
             employeeMenu.add(addEmployeeItem);
 
             JMenuItem deleteEmployeeItem = new JMenuItem("Delete Employee");
-            deleteEmployeeItem.addActionListener(e -> showPlaceholder("Delete Employee (PT-5)"));
+            deleteEmployeeItem.addActionListener(e -> showDelete());
             employeeMenu.add(deleteEmployeeItem);
 
             JMenuItem raiseSalaryItem = new JMenuItem("Salary Raises");
-            raiseSalaryItem.addActionListener(e -> showPlaceholder("Salary Raises (PT-6 & PT-10)"));
+            raiseSalaryItem.addActionListener(e -> showRaise());
             employeeMenu.add(raiseSalaryItem);
         } else {
             JMenuItem viewOwnItem = new JMenuItem("View My Record");
@@ -100,23 +106,23 @@ public final class MainFrame extends JFrame {
         JMenu reportsMenu = new JMenu("Reports");
         if (session.isHrAdmin()) {
             JMenuItem payByTitleItem = new JMenuItem("Monthly Pay by Job Title");
-            payByTitleItem.addActionListener(e -> showPlaceholder("Monthly Pay by Job Title Report (6b)"));
+            payByTitleItem.addActionListener(e -> showReport("6b"));
             reportsMenu.add(payByTitleItem);
 
             JMenuItem payByDivItem = new JMenuItem("Monthly Pay by Division");
-            payByDivItem.addActionListener(e -> showPlaceholder("Monthly Pay by Division Report (6c)"));
+            payByDivItem.addActionListener(e -> showReport("6c"));
             reportsMenu.add(payByDivItem);
 
             JMenuItem empByTitleItem = new JMenuItem("Employees by Job Title");
-            empByTitleItem.addActionListener(e -> showPlaceholder("Employees by Job Title Report (6e)"));
+            empByTitleItem.addActionListener(e -> showReport("6e"));
             reportsMenu.add(empByTitleItem);
         } else {
             JMenuItem payHistoryItem = new JMenuItem("My Pay Statement History");
-            payHistoryItem.addActionListener(e -> showPlaceholder("Pay Statement History Report (6a)"));
+            payHistoryItem.addActionListener(e -> showReport("6a"));
             reportsMenu.add(payHistoryItem);
         }
         JMenuItem newHiresItem = new JMenuItem("New Employee Hires");
-        newHiresItem.addActionListener(e -> showPlaceholder("New Employee Hires Report (6d)"));
+        newHiresItem.addActionListener(e -> showReport("6d"));
         reportsMenu.add(newHiresItem);
         menuBar.add(reportsMenu);
 
@@ -158,6 +164,34 @@ public final class MainFrame extends JFrame {
         return employeeForm;
     }
 
+    /** Delete Employee (PT-5): look up an empID, confirm, delete. */
+    private void showDelete() {
+        if (!deleteRegistered) {
+            registerView(CARD_DELETE, new DeletePanel(context.employeeServiceFor(session), session));
+            deleteRegistered = true;
+        }
+        showView(CARD_DELETE);
+    }
+
+    /** Salary Raises (PT-6 below an amount, PT-10 for a salary range): preview, then apply. */
+    private void showRaise() {
+        if (!raiseRegistered) {
+            registerView(CARD_RAISE, new RaisePanel(context.employeeServiceFor(session), session));
+            raiseRegistered = true;
+        }
+        showView(CARD_RAISE);
+    }
+
+    /** Every report menu item (6a to 6e) opens the reports screen on that report. */
+    private void showReport(String reportId) {
+        if (reportsPanel == null) {
+            reportsPanel = new ReportsPanel(session, context.payrollDaoFor(session), context.reportDaoFor(session));
+            registerView(CARD_REPORTS, reportsPanel);
+        }
+        reportsPanel.showReport(reportId);
+        showView(CARD_REPORTS);
+    }
+
     /** Registers a teammate's Swing panel on a named card so menu items can switch to it. */
     public void registerView(String name, JPanel panel) {
         contentPanel.add(panel, name);
@@ -167,11 +201,4 @@ public final class MainFrame extends JFrame {
         cardLayout.show(contentPanel, name);
     }
 
-    private void showPlaceholder(String label) {
-        String key = "PLACEHOLDER_" + label;
-        JPanel panel = new JPanel(new BorderLayout());
-        panel.add(new JLabel(label, SwingConstants.CENTER), BorderLayout.CENTER);
-        contentPanel.add(panel, key);
-        cardLayout.show(contentPanel, key);
-    }
 }
