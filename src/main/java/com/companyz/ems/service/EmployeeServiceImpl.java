@@ -3,16 +3,21 @@ package com.companyz.ems.service;
 import com.companyz.ems.dao.AuditDao;
 import com.companyz.ems.dao.EmployeeDao;
 import com.companyz.ems.dao.TransactionManager;
+import com.companyz.ems.model.Address;
 import com.companyz.ems.model.AuditSnapshot;
+import com.companyz.ems.model.Demographics;
 import com.companyz.ems.model.Employee;
 import com.companyz.ems.model.Role;
 import com.companyz.ems.model.SalaryRaise;
 import com.companyz.ems.model.SearchCriteria;
 import com.companyz.ems.model.Session;
 import com.companyz.ems.security.SsnMasker;
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
  * Implementation of {@link EmployeeService}. Every method checks the caller's role first,
@@ -127,20 +132,134 @@ public class EmployeeServiceImpl implements EmployeeService {
     }
 
     // ------------------------------------------------------------------
-    // Not written yet. Each owner replaces their stub(s) below.
+    // Member 4: PT-9 add a new employee, PT-4 update an employee
     // ------------------------------------------------------------------
 
-    /** TODO Member 4 (PT-9). */
+    /**
+     * Feature 1a / deliverable 3b: adds a new employee. No search is done; the database
+     * generates the empID. The insert and its INSERT audit row are saved in one transaction.
+     * The audit row needs the new empID, so here it is written right AFTER the insert.
+     *
+     * <p>{@code employee.getJobTitle()} and {@code getDivision()} should hold the names that go
+     * with the ids (the form sets both), so the audit snapshot reads well.
+     *
+     * @return the auto-generated empID
+     * @throws SecurityException if the caller is not HR_ADMIN (nothing is touched)
+     * @throws IllegalArgumentException for a missing or invalid field, or a duplicate email / SSN
+     */
     @Override
     public int addEmployee(Session session, Employee employee) {
-        throw todo("Member 4");
+        requireRole(session, Role.HR_ADMIN);
+        validateForSave(employee, false);
+        return transactions.inTransaction(() -> {
+            int newEmpId = employeeDao.insert(employee);
+            employee.setEmpId(newEmpId);
+            auditDao.record(session.userId(), AuditDao.Action.INSERT, "employees",
+                    String.valueOf(newEmpId), null, AuditSnapshot.of(employee));
+            return newEmpId;
+        });
     }
 
-    /** TODO Member 4 (PT-4). */
+    /**
+     * Feature 4 / task (a): saves changes to an employee chosen from the search results.
+     * The old state is loaded, the audit row (old and new snapshots, SSN masked) is written
+     * first, then the update, all in one transaction: if the update fails (for example a
+     * duplicate email) the audit row is rolled back too.
+     *
+     * @throws SecurityException if the caller is not HR_ADMIN (nothing is touched)
+     * @throws IllegalArgumentException for a missing or invalid field, an unknown empID, or a
+     *         duplicate email / SSN
+     */
     @Override
     public void updateEmployee(Session session, Employee employee) {
-        throw todo("Member 4");
+        requireRole(session, Role.HR_ADMIN);
+        validateForSave(employee, true);
+        int empId = employee.getEmpId();
+        transactions.runInTransaction(() -> {
+            Employee existing = employeeDao.findById(empId)
+                    .orElseThrow(() -> new IllegalArgumentException("No match for employee " + empId));
+            auditDao.record(session.userId(), AuditDao.Action.UPDATE, "employees",
+                    String.valueOf(empId), AuditSnapshot.of(existing), AuditSnapshot.of(employee));
+            employeeDao.update(employee);
+        });
     }
+
+    private static final BigDecimal MAX_SALARY = new BigDecimal("99999999.99"); // DECIMAL(10,2)
+    private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+$");
+
+    /**
+     * Checks every field the add and edit forms collect, before any database call, so the user
+     * gets a clear message instead of a SQL error. Limits match the column sizes in sql/01, 02.
+     */
+    private static void validateForSave(Employee e, boolean existing) {
+        if (e == null) {
+            throw new IllegalArgumentException("Employee is required");
+        }
+        if (existing && e.getEmpId() == null) {
+            throw new IllegalArgumentException("Employee ID is required to update an employee");
+        }
+        requireText(e.getFirstName(), "First name", 65);
+        requireText(e.getLastName(), "Last name", 65);
+        requireText(e.getEmail(), "Email", 65);
+        if (!EMAIL.matcher(e.getEmail().trim()).matches()) {
+            throw new IllegalArgumentException("Email must look like name@example.com");
+        }
+        if (e.getHireDate() == null) {
+            throw new IllegalArgumentException("Hire date is required");
+        }
+        if (e.getSalary() == null || e.getSalary().signum() <= 0) {
+            throw new IllegalArgumentException("Salary must be greater than 0");
+        }
+        if (e.getSalary().compareTo(MAX_SALARY) > 0) {
+            throw new IllegalArgumentException("Salary is too large");
+        }
+        requireText(e.getSsn(), "SSN", 12);
+        if (e.getSsn().replaceAll("\\D", "").length() != 9) {
+            throw new IllegalArgumentException("SSN must have 9 digits, for example 123-45-6789");
+        }
+        if (e.getJobTitleId() == null) {
+            throw new IllegalArgumentException("Job title is required");
+        }
+        if (e.getDivisionId() == null) {
+            throw new IllegalArgumentException("Division is required");
+        }
+
+        Address a = e.getAddress();
+        if (a == null) {
+            throw new IllegalArgumentException("Address is required");
+        }
+        requireText(a.street(), "Street", 120);
+        requireText(a.city(), "City", 80);
+        requireText(a.stateAbbreviation(), "State", 50);
+        if (a.stateAbbreviation().trim().length() != 2) {
+            throw new IllegalArgumentException("State must be a 2-letter abbreviation");
+        }
+        requireText(a.zip(), "Zip", 10);
+
+        Demographics d = e.getDemographics();
+        if (d == null) {
+            throw new IllegalArgumentException("Demographics are required");
+        }
+        if (d.dateOfBirth() == null || !d.dateOfBirth().isBefore(LocalDate.now())) {
+            throw new IllegalArgumentException("Date of birth is required and must be in the past");
+        }
+        requireText(d.mobilePhone(), "Mobile phone", 20);
+        requireText(d.emergencyContactName(), "Emergency contact name", 130);
+        requireText(d.emergencyContactPhone(), "Emergency contact phone", 20);
+    }
+
+    private static void requireText(String value, String label, int maxLength) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(label + " is required");
+        }
+        if (value.trim().length() > maxLength) {
+            throw new IllegalArgumentException(label + " must be at most " + maxLength + " characters");
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Member 6: salary raises (PT-6, PT-10)
+    // ------------------------------------------------------------------
 
     /** Previews employees eligible for a salary increase. */
     @Override
@@ -204,9 +323,5 @@ public class EmployeeServiceImpl implements EmployeeService {
 
             return updated;
         });
-    }
-    private static UnsupportedOperationException todo(String owner) {
-        return new UnsupportedOperationException(
-                "TODO: not written yet (" + owner + ")");
     }
 }

@@ -280,12 +280,6 @@ class EmployeeServiceImplTest {
     }
     // ---- Other members' methods are clearly marked as not written ----
 
-    @Test
-    void unwrittenMethodsSayWhoOwnsThem() {
-        UnsupportedOperationException e = assertThrows(UnsupportedOperationException.class,
-                () -> service.addEmployee(HR, null));
-        assertTrue(e.getMessage().contains("Member 4"));
-    }
 
     // ---- Stand-in DAO with three of the seed employees ----
 
