@@ -1,6 +1,7 @@
 package com.companyz.ems.ui;
 
 import com.companyz.ems.AppContext;
+import com.companyz.ems.model.Employee;
 import com.companyz.ems.model.Session;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
@@ -19,12 +20,15 @@ import javax.swing.SwingConstants;
 public final class MainFrame extends JFrame {
 
     private static final String CARD_HOME = "HOME";
+    private static final String CARD_SEARCH = "SEARCH";
+    private static final String CARD_EMPLOYEE_FORM = "EMPLOYEE_FORM";
 
     private final AppContext context;
     private final Session session;
     private final CardLayout cardLayout = new CardLayout();
     private final JPanel contentPanel = new JPanel(cardLayout);
     private boolean searchRegistered;
+    private EmployeeFormPanel employeeForm;   // created the first time an HR admin adds or edits
 
     public MainFrame(AppContext context, Session session) {
         super("Company Z EMS — " + session.username() + " (" + session.role() + ")");
@@ -76,7 +80,7 @@ public final class MainFrame extends JFrame {
             employeeMenu.add(searchEditItem);
 
             JMenuItem addEmployeeItem = new JMenuItem("Add New Employee");
-            addEmployeeItem.addActionListener(e -> showPlaceholder("Add New Employee (PT-9)"));
+            addEmployeeItem.addActionListener(e -> showAddEmployee());
             employeeMenu.add(addEmployeeItem);
 
             JMenuItem deleteEmployeeItem = new JMenuItem("Delete Employee");
@@ -121,16 +125,37 @@ public final class MainFrame extends JFrame {
 
     /**
      * Search (PT-2 for an HR admin, PT-8 for an employee). The panel picks its mode from the session.
-     * Edit Selected opens the edit form (PT-4); until that form exists it shows a placeholder.
+     * Edit Selected opens the employee form in Edit mode (PT-4).
      */
     private void showSearch() {
-        String key = "SEARCH";
         if (!searchRegistered) {
-            registerView(key, new SearchPanel(context.employeeServiceFor(session), session,
-                    chosen -> showPlaceholder("Edit employee " + chosen.getEmpId() + " (PT-4)")));
+            registerView(CARD_SEARCH, new SearchPanel(context.employeeServiceFor(session), session,
+                    this::showEditEmployee));
             searchRegistered = true;
         }
-        showView(key);
+        showView(CARD_SEARCH);
+    }
+
+    /** Add New Employee (PT-9): the employee form in Add mode, blank, no search first. */
+    private void showAddEmployee() {
+        employeeForm().clearForAdd();
+        showView(CARD_EMPLOYEE_FORM);
+    }
+
+    /** Edit Selected on the search screen (PT-4): the same form in Edit mode, filled in. */
+    private void showEditEmployee(Employee chosen) {
+        employeeForm().loadForEdit(chosen);
+        showView(CARD_EMPLOYEE_FORM);
+    }
+
+    /** One form serves Add and Edit; it is built once, with the HR admin's service and lookups. */
+    private EmployeeFormPanel employeeForm() {
+        if (employeeForm == null) {
+            employeeForm = new EmployeeFormPanel(context.employeeServiceFor(session),
+                    context.lookupDaoFor(session), session);
+            registerView(CARD_EMPLOYEE_FORM, employeeForm);
+        }
+        return employeeForm;
     }
 
     /** Registers a teammate's Swing panel on a named card so menu items can switch to it. */
