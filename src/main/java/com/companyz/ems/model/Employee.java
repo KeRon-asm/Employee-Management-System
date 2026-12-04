@@ -21,7 +21,9 @@ public class Employee {
     private BigDecimal salary;
     private String ssn;
     private String jobTitle;
+    private Integer jobTitleId;      // job_titles.job_titleID; null when the employee has no title
     private String division;
+    private Integer divisionId;      // division.divID; null when the employee has no division
     private Address address;
     private Demographics demographics;
 
@@ -51,8 +53,16 @@ public class Employee {
     public String getJobTitle() { return jobTitle; }
     public void setJobTitle(String jobTitle) { this.jobTitle = jobTitle; }
 
+    /** The job title's key, for saving and for the edit form's dropdown (PT-4, PT-9). */
+    public Integer getJobTitleId() { return jobTitleId; }
+    public void setJobTitleId(Integer jobTitleId) { this.jobTitleId = jobTitleId; }
+
     public String getDivision() { return division; }
     public void setDivision(String division) { this.division = division; }
+
+    /** The division's key, for saving and for the edit form's dropdown (PT-4, PT-9). */
+    public Integer getDivisionId() { return divisionId; }
+    public void setDivisionId(Integer divisionId) { this.divisionId = divisionId; }
 
     public Address getAddress() { return address; }
     public void setAddress(Address address) { this.address = address; }

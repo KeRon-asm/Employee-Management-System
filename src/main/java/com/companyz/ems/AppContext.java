@@ -4,12 +4,14 @@ import com.companyz.ems.config.ConnectionFactory;
 import com.companyz.ems.config.DatabaseConfig;
 import com.companyz.ems.config.DatabaseConfig.Account;
 import com.companyz.ems.dao.AuditDao;
-import com.companyz.ems.dao.DataAccessException;
 import com.companyz.ems.dao.EmployeeDao;
+import com.companyz.ems.dao.LookupDao;
 import com.companyz.ems.dao.TransactionManager;
 import com.companyz.ems.dao.UserDao;
 import com.companyz.ems.dao.jdbc.ConnectionProvider;
+import com.companyz.ems.dao.jdbc.JdbcAuditDao;
 import com.companyz.ems.dao.jdbc.JdbcEmployeeDao;
+import com.companyz.ems.dao.jdbc.JdbcLookupDao;
 import com.companyz.ems.dao.jdbc.JdbcTransactionManager;
 import com.companyz.ems.dao.jdbc.JdbcUserDao;
 import com.companyz.ems.model.Session;
@@ -20,10 +22,6 @@ import com.companyz.ems.service.EmployeeService;
 import com.companyz.ems.service.EmployeeServiceImpl;
 import java.io.IOException;
 import java.nio.file.Path;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.SQLException;
-import java.sql.Types;
 import java.util.Objects;
 
 /** Builds and holds shared application DAOs and services once at startup. */
@@ -57,6 +55,15 @@ public final class AppContext {
         return authService;
     }
 
+    /**
+     * Lookup lists (job titles, divisions, states, cities) for the add and edit forms, read with
+     * the signed-in user's database account. Adding a new city needs an HR session.
+     */
+    public LookupDao lookupDaoFor(Session session) {
+        Objects.requireNonNull(session, "session");
+        return new JdbcLookupDao(connections, DatabaseConfig.accountFor(session.role()));
+    }
+
     /** Builds a role-scoped {@link EmployeeService} backed by the signed-in user's DB account. */
     public EmployeeService employeeServiceFor(Session session) {
         Objects.requireNonNull(session, "session");
@@ -68,26 +75,6 @@ public final class AppContext {
     }
 
     private static AuditDao createAuditDao(ConnectionProvider connections, Account account) {
-        final String sql =
-                "INSERT INTO audit_log (user_id, action, table_name, record_id, old_value, new_value) "
-                        + "VALUES (?, ?, ?, ?, ?, ?)";
-        return (userId, action, tableName, recordId, oldValue, newValue) -> {
-            try (Connection conn = connections.open(account);
-                    PreparedStatement ps = conn.prepareStatement(sql)) {
-                if (userId != null) {
-                    ps.setInt(1, userId);
-                } else {
-                    ps.setNull(1, Types.INTEGER);
-                }
-                ps.setString(2, action.name());
-                ps.setString(3, tableName);
-                ps.setString(4, recordId);
-                ps.setString(5, oldValue);
-                ps.setString(6, newValue);
-                ps.executeUpdate();
-            } catch (SQLException e) {
-                throw new DataAccessException("Could not write audit log entry", e);
-            }
-        };
+        return new JdbcAuditDao(connections, account);
     }
 }

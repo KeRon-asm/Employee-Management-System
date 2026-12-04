@@ -1,0 +1,77 @@
+@startuml salary-range-raise
+hide footbox
+skinparam shadowing false
+skinparam defaultFontName "DejaVu Sans"
+skinparam defaultFontSize 13
+skinparam TitleFontSize 15
+skinparam TitleFontStyle bold
+skinparam ParticipantPadding 4
+skinparam sequenceMessageAlign left
+skinparam ArrowColor #333333
+skinparam sequence {
+  LifeLineBorderColor #999999
+  LifeLineBackgroundColor #DDE8F5
+  GroupBorderColor #2F5D8A
+  GroupHeaderFontColor #2F5D8A
+}
+skinparam participant {
+  BackgroundColor #FFFFFF
+  BorderColor #2F5D8A
+  FontStyle bold
+}
+skinparam actor {
+  BackgroundColor #FFFFFF
+  BorderColor #2F5D8A
+}
+skinparam database {
+  BackgroundColor #FFFFFF
+  BorderColor #2F5D8A
+}
+autonumber
+
+title Figure 6.1: Raise salary by % for a salary range\n<size:12><i>Inputs: percent, minSalary, maxSalary (both ends of the range included)</i></size>
+
+actor "HR\nAdmin" as HR
+participant "Raise\nPanel" as UI
+participant "Employee\nService" as SVC
+participant "Employee\nDao" as DAO
+participant "Audit\nDao" as AUD
+database "MySQL" as DB
+
+HR -> UI : percent,\nmin, max
+activate UI
+UI -> UI : SalaryRaise.\ninRange(...)
+alt invalid input
+  UI --> HR : show error
+else valid
+  UI -> SVC : previewRaise(\nsession, raise)
+  activate SVC
+  SVC -> DAO : findAffectedBy(raise)
+  DAO -> DB : SELECT ... WHERE\nSalary BETWEEN\nmin AND max
+  DB --> DAO : rows
+  DAO --> SVC : employees
+  SVC --> UI : employees
+  deactivate SVC
+  UI --> HR : preview: current\nand new salaries
+  HR -> UI : Apply Raise
+  UI -> SVC : applyRaise(\nsession, raise)
+  activate SVC
+  SVC -> SVC : check role
+  group transaction (all or nothing)
+    SVC -> DAO : findAffectedBy(raise)
+    DAO --> SVC : employees
+    loop each employee
+      SVC -> AUD : record(UPDATE,\nold, new snapshot)
+      AUD -> DB : INSERT audit_log
+    end
+    SVC -> DAO : applyRaise(raise)
+    DAO -> DB : UPDATE employees\nSET Salary = ROUND(\nSalary*(1+pct/100), 2)\nWHERE Salary\nBETWEEN min AND max
+    DB --> DAO : n rows
+    DAO --> SVC : n
+  end
+  SVC --> UI : n
+  deactivate SVC
+  UI --> HR : "n employees\nupdated"
+end
+deactivate UI
+@enduml

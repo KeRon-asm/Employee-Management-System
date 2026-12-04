@@ -47,7 +47,7 @@ public class JdbcEmployeeDao implements EmployeeDao {
             SELECT e.empID, e.Fname, e.Lname, e.email, e.HireDate, e.Salary, e.SSN,
                    d.DOB, d.mobile_phone, d.emergency_contact_name, d.emergency_contact_phone,
                    a.street, c.city_name, s.abbreviation, a.zip,
-                   jt.job_title, dv.Name AS division_name
+                   ejt.job_titleID, jt.job_title, ed.divID, dv.Name AS division_name
             FROM employees e
             LEFT JOIN demographics        d   ON d.empID = e.empID
             LEFT JOIN addresses           a   ON a.empID = e.empID
@@ -161,7 +161,9 @@ public class JdbcEmployeeDao implements EmployeeDao {
         e.setSalary(rs.getBigDecimal("Salary"));
         e.setSsn(rs.getString("SSN"));
         e.setJobTitle(rs.getString("job_title"));
+        e.setJobTitleId(nullableInt(rs, "job_titleID"));
         e.setDivision(rs.getString("division_name"));
+        e.setDivisionId(nullableInt(rs, "divID"));
 
         String street = rs.getString("street");
         if (street != null) {
@@ -174,6 +176,12 @@ public class JdbcEmployeeDao implements EmployeeDao {
                     rs.getString("emergency_contact_name"), rs.getString("emergency_contact_phone")));
         }
         return e;
+    }
+
+    /** An INT column that may be NULL (LEFT JOIN with no match): null instead of 0. */
+    private static Integer nullableInt(ResultSet rs, String column) throws SQLException {
+        int value = rs.getInt(column);
+        return rs.wasNull() ? null : value;
     }
 
     private static void bind(PreparedStatement stmt, List<Object> params) throws SQLException {

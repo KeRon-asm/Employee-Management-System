@@ -24,6 +24,7 @@ public final class MainFrame extends JFrame {
     private final Session session;
     private final CardLayout cardLayout = new CardLayout();
     private final JPanel contentPanel = new JPanel(cardLayout);
+    private boolean searchRegistered;
 
     public MainFrame(AppContext context, Session session) {
         super("Company Z EMS — " + session.username() + " (" + session.role() + ")");
@@ -71,7 +72,7 @@ public final class MainFrame extends JFrame {
         JMenu employeeMenu = new JMenu("Employees");
         if (session.isHrAdmin()) {
             JMenuItem searchEditItem = new JMenuItem("Search / Edit Employee");
-            searchEditItem.addActionListener(e -> showPlaceholder("Search / Edit Employee (PT-2 & PT-4)"));
+            searchEditItem.addActionListener(e -> showSearch());
             employeeMenu.add(searchEditItem);
 
             JMenuItem addEmployeeItem = new JMenuItem("Add New Employee");
@@ -87,7 +88,7 @@ public final class MainFrame extends JFrame {
             employeeMenu.add(raiseSalaryItem);
         } else {
             JMenuItem viewOwnItem = new JMenuItem("View My Record");
-            viewOwnItem.addActionListener(e -> showPlaceholder("View Own Employee Record (PT-8)"));
+            viewOwnItem.addActionListener(e -> showSearch());
             employeeMenu.add(viewOwnItem);
         }
         menuBar.add(employeeMenu);
@@ -116,6 +117,20 @@ public final class MainFrame extends JFrame {
         menuBar.add(reportsMenu);
 
         return menuBar;
+    }
+
+    /**
+     * Search (PT-2 for an HR admin, PT-8 for an employee). The panel picks its mode from the session.
+     * Edit Selected opens the edit form (PT-4); until that form exists it shows a placeholder.
+     */
+    private void showSearch() {
+        String key = "SEARCH";
+        if (!searchRegistered) {
+            registerView(key, new SearchPanel(context.employeeServiceFor(session), session,
+                    chosen -> showPlaceholder("Edit employee " + chosen.getEmpId() + " (PT-4)")));
+            searchRegistered = true;
+        }
+        showView(key);
     }
 
     /** Registers a teammate's Swing panel on a named card so menu items can switch to it. */

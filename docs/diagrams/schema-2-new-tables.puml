@@ -1,0 +1,90 @@
+@startuml schema-2-new-tables
+hide circle
+hide empty members
+skinparam shadowing false
+skinparam linetype ortho
+skinparam defaultFontName "DejaVu Sans"
+skinparam defaultFontSize 14
+skinparam TitleFontSize 16
+skinparam nodesep 26
+skinparam ranksep 42
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #2F5D8A
+  HeaderBackgroundColor #DDE8F5
+  ArrowColor #444444
+  FontStyle bold
+}
+skinparam package {
+  BorderColor #9AAFC7
+  FontColor #2F5D8A
+  FontStyle bold
+}
+title <b>Figure 2.2: New tables for third normal form (3NF) and security</b>\n<size:12>Every link to employees is ON DELETE CASCADE, so deleting an employee removes their rows here too.</size>
+  entity "employees\n<size:11><i>(see figure 2.1)</i></size>" as employees {
+    <b>empID</b> : INT  <color:#2F5D8A><b>PK</b></color>
+  }
+package "New 3NF tables (sql/02)" #F3F7FC {
+  entity states {
+    <b>stateID</b> : INT  <color:#2F5D8A><b>PK</b></color>
+    --
+    abbreviation : CHAR(2)  <color:#2F5D8A><b>UQ</b></color>
+  }
+  entity cities {
+    <b>cityID</b> : INT  <color:#2F5D8A><b>PK</b></color>
+    --
+    city_name : VARCHAR(80)
+  }
+  entity addresses {
+    <b>empID</b> : INT  <color:#2F5D8A><b>PK FK</b></color>
+    --
+    street : VARCHAR(120)
+    cityID : INT  <color:#2F5D8A><b>FK</b></color>
+    stateID : INT  <color:#2F5D8A><b>FK</b></color>
+    zip : VARCHAR(10)
+  }
+  entity demographics {
+    <b>empID</b> : INT  <color:#2F5D8A><b>PK FK</b></color>
+    --
+    DOB : DATE
+    mobile_phone : VARCHAR(20)
+    emergency_contact_name : VARCHAR(130)
+    emergency_contact_phone : VARCHAR(20)
+  }
+}
+package "New security tables (sql/03)" #FFF8E8 {
+  entity app_users {
+    <b>user_id</b> : INT  <color:#2F5D8A><b>PK</b></color>
+    --
+    username : VARCHAR(50)  <color:#2F5D8A><b>UQ</b></color>
+    password_hash : VARCHAR(255)
+    role : ENUM
+    empID : INT  <color:#2F5D8A><b>FK</b></color>
+    failed_attempts : INT
+    locked_until : DATETIME
+    created_at : DATETIME
+  }
+  entity audit_log {
+    <b>audit_id</b> : BIGINT  <color:#2F5D8A><b>PK</b></color>
+    --
+    changed_at : DATETIME
+    user_id : INT  <color:#2F5D8A><b>FK</b></color>
+    action : ENUM
+    table_name : VARCHAR(64)
+    record_id : VARCHAR(64)
+    old_value : TEXT
+    new_value : TEXT
+  }
+}
+employees ||--o| addresses
+cities ||--o{ addresses
+states ||--o{ addresses
+employees ||--o| app_users
+app_users ||--o{ audit_log
+employees ||--o| demographics
+states -[hidden]right- cities
+cities -[hidden]down- addresses
+app_users -[hidden]right- audit_log
+demographics -[hidden]down- app_users
+addresses -[hidden]down- audit_log
+@enduml

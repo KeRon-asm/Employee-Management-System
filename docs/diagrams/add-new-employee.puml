@@ -1,0 +1,64 @@
+@startuml add-new-employee
+hide footbox
+skinparam shadowing false
+skinparam defaultFontName "DejaVu Sans"
+skinparam defaultFontSize 13
+skinparam TitleFontSize 15
+skinparam TitleFontStyle bold
+skinparam ParticipantPadding 4
+skinparam sequenceMessageAlign left
+skinparam ArrowColor #333333
+skinparam sequence {
+  LifeLineBorderColor #999999
+  LifeLineBackgroundColor #DDE8F5
+  GroupBorderColor #2F5D8A
+  GroupHeaderFontColor #2F5D8A
+}
+skinparam participant {
+  BackgroundColor #FFFFFF
+  BorderColor #2F5D8A
+  FontStyle bold
+}
+skinparam actor {
+  BackgroundColor #FFFFFF
+  BorderColor #2F5D8A
+}
+skinparam database {
+  BackgroundColor #FFFFFF
+  BorderColor #2F5D8A
+}
+autonumber
+
+title Figure 6.2: Add a new employee\n<size:12><i>No search; empID is AUTO_INCREMENT, so it is not an input</i></size>
+
+actor "HR\nAdmin" as HR
+participant "Employee\nFormPanel" as UI
+participant "Employee\nService" as SVC
+participant "Employee\nDao" as DAO
+participant "Audit\nDao" as AUD
+database "MySQL" as DB
+
+HR -> UI : name, email,\nhire date, salary,\nSSN, job title,\ndivision, address,\ndemographics
+activate UI
+UI -> SVC : addEmployee(\nsession, emp)
+activate SVC
+SVC -> SVC : check role\nand fields
+alt invalid or email in use
+  SVC --> UI : error
+  UI --> HR : show error,\nnothing saved
+else valid
+  group transaction (all or nothing)
+    SVC -> DAO : insert(emp)
+    DAO -> DB : INSERT employees\n(no empID)
+    DB --> DAO : new empID
+    DAO -> DB : INSERT addresses,\ndemographics,\njob title, division
+    DAO --> SVC : empID
+    SVC -> AUD : record(INSERT,\nempID, snapshot)
+    AUD -> DB : INSERT audit_log
+  end
+  SVC --> UI : empID
+  UI --> HR : "Employee\n7 added"
+end
+deactivate SVC
+deactivate UI
+@enduml
