@@ -13,10 +13,15 @@ import java.sql.Date;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.SQLIntegrityConstraintViolationException;
+import java.sql.Statement;
+import java.sql.Types;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -203,19 +208,209 @@ public class JdbcEmployeeDao implements EmployeeDao {
     }
 
     // ------------------------------------------------------------------
-    // Not written yet. Each owner replaces their stub(s) below.
+    // Member 4: PT-9 add and PT-4 update
     // ------------------------------------------------------------------
 
-    /** TODO Member 4 (PT-9). */
+    /**
+     * Adds a new employee (deliverable 3b). The database generates the empID (AUTO_INCREMENT),
+     * so no search is needed first. The employees row and the address, demographics, job title
+     * and division rows are written in ONE transaction: all five are saved or none are.
+     *
+     * @return the auto-generated empID (also set on {@code employee})
+     * @throws IllegalArgumentException "Email already in use" / "SSN already in use" /
+     *         "Unknown state: XX"
+     */
     @Override
     public int insert(Employee employee) {
-        throw todo("Member 4");
+        Objects.requireNonNull(employee, "employee");
+        return connections.inTransaction(account, () -> {
+            try (Connection conn = connections.open(account)) {
+                int empId = insertEmployeeRow(conn, employee);
+                writeChildRows(conn, empId, employee);
+                employee.setEmpId(empId);
+                return empId;
+            } catch (SQLException e) {
+                throw translate("Could not add employee", e);
+            }
+        });
     }
 
-    /** TODO Member 4 (PT-4). */
+    /**
+     * Saves every field of an existing employee (feature 4, task a) across employees, addresses,
+     * demographics, employee_job_titles and employee_division, in ONE transaction.
+     * The service checks that the employee exists before calling this.
+     *
+     * @throws IllegalArgumentException "Email already in use" / "SSN already in use" /
+     *         "Unknown state: XX"
+     */
     @Override
     public void update(Employee employee) {
-        throw todo("Member 4");
+        Objects.requireNonNull(employee, "employee");
+        Integer empId = Objects.requireNonNull(employee.getEmpId(), "employee.empId");
+        connections.inTransaction(account, () -> {
+            try (Connection conn = connections.open(account)) {
+                updateEmployeeRow(conn, empId, employee);
+                writeChildRows(conn, empId, employee);
+                return null;
+            } catch (SQLException e) {
+                throw translate("Could not update employee " + empId, e);
+            }
+        });
+    }
+
+    private static int insertEmployeeRow(Connection conn, Employee e) throws SQLException {
+        String sql = "INSERT INTO employees (Fname, Lname, email, HireDate, Salary, SSN) "
+                + "VALUES (?, ?, ?, ?, ?, ?)";
+        try (PreparedStatement stmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            bindEmployeeColumns(stmt, e);
+            stmt.executeUpdate();
+            try (ResultSet keys = stmt.getGeneratedKeys()) {
+                if (!keys.next()) {
+                    throw new DataAccessException("The database did not return a new empID", null);
+                }
+                return keys.getInt(1);
+            }
+        }
+    }
+
+    private static void updateEmployeeRow(Connection conn, int empId, Employee e) throws SQLException {
+        String sql = "UPDATE employees SET Fname = ?, Lname = ?, email = ?, HireDate = ?, "
+                + "Salary = ?, SSN = ? WHERE empID = ?";
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            bindEmployeeColumns(stmt, e);
+            stmt.setInt(7, empId);
+            stmt.executeUpdate();
+        }
+    }
+
+    /** Binds parameters 1 to 6 shared by the employees INSERT and UPDATE. */
+    private static void bindEmployeeColumns(PreparedStatement stmt, Employee e) throws SQLException {
+        stmt.setString(1, clean(e.getFirstName()));
+        stmt.setString(2, clean(e.getLastName()));
+        stmt.setString(3, clean(e.getEmail()));
+        if (e.getHireDate() == null) {
+            stmt.setNull(4, Types.DATE);
+        } else {
+            stmt.setDate(4, Date.valueOf(e.getHireDate()));
+        }
+        stmt.setBigDecimal(5, e.getSalary().setScale(2, RoundingMode.HALF_UP));
+        stmt.setString(6, normalizeSsn(e.getSsn()));
+    }
+
+    /**
+     * Writes the four one-row-per-employee tables. Each is an "insert, or update if the row is
+     * already there" (empID is the primary key of all four), so the same code serves a new
+     * employee and an edit, and an old employee that is missing a row gets one.
+     */
+    private void writeChildRows(Connection conn, int empId, Employee e) throws SQLException {
+        Address a = Objects.requireNonNull(e.getAddress(), "address");
+        Demographics d = Objects.requireNonNull(e.getDemographics(), "demographics");
+        int cityId = findOrCreateCity(conn, clean(a.city()));
+        int stateId = findState(conn, clean(a.stateAbbreviation()));
+
+        upsert(conn, "INSERT INTO addresses (empID, street, cityID, stateID, zip) VALUES (?, ?, ?, ?, ?) "
+                        + "ON DUPLICATE KEY UPDATE street = VALUES(street), cityID = VALUES(cityID), "
+                        + "stateID = VALUES(stateID), zip = VALUES(zip)",
+                stmt -> {
+                    stmt.setInt(1, empId);
+                    stmt.setString(2, clean(a.street()));
+                    stmt.setInt(3, cityId);
+                    stmt.setInt(4, stateId);
+                    stmt.setString(5, clean(a.zip()));
+                });
+        upsert(conn, "INSERT INTO demographics (empID, DOB, mobile_phone, emergency_contact_name, "
+                        + "emergency_contact_phone) VALUES (?, ?, ?, ?, ?) "
+                        + "ON DUPLICATE KEY UPDATE DOB = VALUES(DOB), mobile_phone = VALUES(mobile_phone), "
+                        + "emergency_contact_name = VALUES(emergency_contact_name), "
+                        + "emergency_contact_phone = VALUES(emergency_contact_phone)",
+                stmt -> {
+                    stmt.setInt(1, empId);
+                    stmt.setDate(2, Date.valueOf(d.dateOfBirth()));
+                    stmt.setString(3, clean(d.mobilePhone()));
+                    stmt.setString(4, clean(d.emergencyContactName()));
+                    stmt.setString(5, clean(d.emergencyContactPhone()));
+                });
+        upsert(conn, "INSERT INTO employee_job_titles (empID, job_titleID) VALUES (?, ?) "
+                        + "ON DUPLICATE KEY UPDATE job_titleID = VALUES(job_titleID)",
+                stmt -> {
+                    stmt.setInt(1, empId);
+                    stmt.setInt(2, e.getJobTitleId());
+                });
+        upsert(conn, "INSERT INTO employee_division (empID, divID) VALUES (?, ?) "
+                        + "ON DUPLICATE KEY UPDATE divID = VALUES(divID)",
+                stmt -> {
+                    stmt.setInt(1, empId);
+                    stmt.setInt(2, e.getDivisionId());
+                });
+    }
+
+    /** Fills in the ? placeholders of one PreparedStatement. */
+    @FunctionalInterface
+    private interface Binder {
+        void bind(PreparedStatement stmt) throws SQLException;
+    }
+
+    private static void upsert(Connection conn, String sql, Binder binder) throws SQLException {
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            binder.bind(stmt);
+            stmt.executeUpdate();
+        }
+    }
+
+    /** cities holds only an id and a name, so a city typed on the form that is new is added. */
+    private static int findOrCreateCity(Connection conn, String cityName) throws SQLException {
+        try (PreparedStatement find = conn.prepareStatement(
+                "SELECT cityID FROM cities WHERE city_name = ?")) {
+            find.setString(1, cityName);
+            try (ResultSet rs = find.executeQuery()) {
+                if (rs.next()) {
+                    return rs.getInt(1);
+                }
+            }
+        }
+        try (PreparedStatement add = conn.prepareStatement(
+                "INSERT INTO cities (city_name) VALUES (?)", Statement.RETURN_GENERATED_KEYS)) {
+            add.setString(1, cityName);
+            add.executeUpdate();
+            try (ResultSet keys = add.getGeneratedKeys()) {
+                keys.next();
+                return keys.getInt(1);
+            }
+        }
+    }
+
+    private static int findState(Connection conn, String abbreviation) throws SQLException {
+        try (PreparedStatement find = conn.prepareStatement(
+                "SELECT stateID FROM states WHERE abbreviation = ?")) {
+            find.setString(1, abbreviation.toUpperCase(Locale.ROOT));
+            try (ResultSet rs = find.executeQuery()) {
+                if (rs.next()) {
+                    return rs.getInt(1);
+                }
+            }
+        }
+        throw new IllegalArgumentException("Unknown state: " + abbreviation);
+    }
+
+    private static String clean(String text) {
+        return text == null ? null : text.trim();
+    }
+
+    /**
+     * Turns the database's duplicate-key error on the unique email / SSN keys (sql/02) into a
+     * message the screen can show; everything else becomes a DataAccessException.
+     */
+    private static RuntimeException translate(String what, SQLException e) {
+        String message = String.valueOf(e.getMessage());
+        if (e instanceof SQLIntegrityConstraintViolationException || e.getErrorCode() == 1062) {
+            if (message.contains("uq_employees_email")) {
+                return new IllegalArgumentException("Email already in use");
+            }
+            if (message.contains("uq_employees_ssn")) {
+                return new IllegalArgumentException("SSN already in use");
+            }
+        }
+        return new DataAccessException(what, e);
     }
 
     // ------------------------------------------------------------------
@@ -298,8 +493,4 @@ public class JdbcEmployeeDao implements EmployeeDao {
         }
     }
 
-    private static UnsupportedOperationException todo(String owner) {
-        return new UnsupportedOperationException(
-                "TODO: not written yet (" + owner + ")");
-    }
 }
