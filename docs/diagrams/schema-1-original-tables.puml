@@ -1,0 +1,83 @@
+@startuml schema-1-original-tables
+hide circle
+hide empty members
+skinparam shadowing false
+skinparam linetype ortho
+skinparam defaultFontName "DejaVu Sans"
+skinparam defaultFontSize 14
+skinparam TitleFontSize 16
+skinparam nodesep 26
+skinparam ranksep 42
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #2F5D8A
+  HeaderBackgroundColor #DDE8F5
+  ArrowColor #444444
+  FontStyle bold
+}
+skinparam package {
+  BorderColor #9AAFC7
+  FontColor #2F5D8A
+  FontStyle bold
+}
+title <b>Figure 2.1: The professor's tables, with the keys we added</b>\n<size:12>PK = primary key, FK = foreign key, UQ = unique. Each line joins a foreign key to the table it references.</size>
+package "Professor's tables (sql/01, keys added in sql/02)" #FFFFFF {
+  entity division {
+    <b>divID</b> : INT  <color:#2F5D8A><b>PK</b></color>
+    --
+    Name : VARCHAR(100)
+    city : VARCHAR(50)
+    addressLine1 : VARCHAR(50)
+    addressLine2 : VARCHAR(50)
+    state : VARCHAR(50)
+    country : VARCHAR(50)
+    postalCode : VARCHAR(15)
+  }
+  entity job_titles {
+    <b>job_titleID</b> : INT  <color:#2F5D8A><b>PK</b></color>
+    --
+    job_title : VARCHAR(125)
+  }
+  entity employees {
+    <b>empID</b> : INT  <color:#2F5D8A><b>PK</b></color>
+    --
+    Fname : VARCHAR(65)
+    Lname : VARCHAR(65)
+    email : VARCHAR(65)  <color:#2F5D8A><b>UQ</b></color>
+    HireDate : DATE
+    Salary : DECIMAL(10,2)
+    SSN : VARCHAR(12)  <color:#2F5D8A><b>UQ</b></color>
+  }
+  entity employee_division {
+    <b>empid</b> : INT  <color:#2F5D8A><b>PK FK</b></color>
+    --
+    divID : INT  <color:#2F5D8A><b>FK</b></color>
+  }
+  entity employee_job_titles {
+    <b>empID</b> : INT  <color:#2F5D8A><b>PK FK</b></color>
+    --
+    job_titleID : INT  <color:#2F5D8A><b>FK</b></color>
+  }
+  entity payroll {
+    <b>payID</b> : INT  <color:#2F5D8A><b>PK</b></color>
+    --
+    pay_date : DATE
+    earnings : DECIMAL(8,2)
+    fed_tax : DECIMAL(7,2)
+    fed_med : DECIMAL(7,2)
+    fed_SS : DECIMAL(7,2)
+    state_tax : DECIMAL(7,2)
+    retire_401k : DECIMAL(7,2)
+    health_care : DECIMAL(7,2)
+    empID : INT  <color:#2F5D8A><b>FK</b></color>
+  }
+}
+division ||--o{ employee_division
+employees ||--o| employee_division
+employees ||--o| employee_job_titles
+job_titles ||--o{ employee_job_titles
+employees ||--o{ payroll
+division -[hidden]down- employee_division
+job_titles -[hidden]down- employee_job_titles
+employees -[hidden]down- payroll
+@enduml
